@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GLOBAL INTEL FEED — Country-Level Live News Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#050a0f;--panel:#08131e;--border:#1a3a5c;
+  --accent:#00d4ff;--red:#ff2233;--amber:#ffaa00;--green:#00ff88;
+  --text:#c8dff0;--muted:#3d6080;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif}
+
+body::after{content:'';position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.07) 2px,rgba(0,0,0,0.07) 4px);
+  pointer-events:none;z-index:999}
+
+#app{display:grid;grid-template-rows:46px 1fr 180px;grid-template-columns:230px 1fr 270px;height:100vh}
+
+/* HEADER */
+#hdr{grid-column:1/-1;background:var(--panel);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 16px;gap:18px;position:relative;overflow:hidden}
+#hdr::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--red),var(--accent),transparent);
+  animation:scanH 4s linear infinite}
+@keyframes scanH{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.logo{font-family:'Share Tech Mono',monospace;font-size:15px;color:var(--accent);letter-spacing:3px}
+.live-pill{display:flex;align-items:center;gap:6px;border:1px solid var(--red);
+  padding:2px 8px;font-size:9px;letter-spacing:3px;color:var(--red)}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--red);animation:blink 1s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+#clock{font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--accent);margin-left:auto;letter-spacing:2px}
+#inc-count{font-size:11px;color:var(--amber);letter-spacing:2px}
+#ticker-wrap{position:absolute;bottom:0;left:0;right:0;height:13px;overflow:hidden;background:rgba(0,212,255,0.04)}
+#ticker{display:flex;gap:80px;white-space:nowrap;font-family:'Share Tech Mono',monospace;
+  font-size:8px;color:var(--muted);padding:2px 0;letter-spacing:1px;
+  animation:tick 80s linear infinite}
+@keyframes tick{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+
+/* LEFT */
+#left{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.ph{padding:10px 14px;border-bottom:1px solid var(--border);font-size:9px;letter-spacing:3px;
+  color:var(--muted);display:flex;align-items:center;gap:6px}
+.ph::before{content:'';width:5px;height:5px;background:var(--accent);border-radius:50%;flex-shrink:0}
+#country-search{width:calc(100% - 16px);margin:8px;background:rgba(0,212,255,0.04);
+  border:1px solid var(--border);color:var(--text);padding:5px 8px;font-size:11px;
+  font-family:'Share Tech Mono',monospace;letter-spacing:1px;outline:none}
+#country-search:focus{border-color:var(--accent)}
+#country-list{flex:1;overflow-y:auto;padding:4px 6px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.c-item{padding:7px 10px;border:1px solid transparent;margin-bottom:3px;cursor:pointer;
+  transition:all .15s;display:flex;justify-content:space-between;align-items:center}
+.c-item:hover,.c-item.active{border-color:var(--accent);background:rgba(0,212,255,0.05)}
+.c-name{font-size:12px;font-weight:600;letter-spacing:.5px}
+.c-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.c-dot.high{background:var(--red);box-shadow:0 0 4px var(--red)}
+.c-dot.med{background:var(--amber);box-shadow:0 0 4px var(--amber)}
+.c-dot.low{background:var(--green)}
+
+/* MAP */
+#map{position:relative;overflow:hidden;background:#030d16}
+#grid{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(0,212,255,0.025) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,212,255,0.025) 1px,transparent 1px);
+  background-size:50px 35px}
+#scanline{position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,rgba(0,212,255,0.35),transparent);
+  pointer-events:none;animation:vscan 9s linear infinite}
+@keyframes vscan{0%{top:0;opacity:0}5%{opacity:1}95%{opacity:1}100%{top:100%;opacity:0}}
+#wsvg{width:100%;height:100%}
+
+/* HOTSPOTS */
+.hs{cursor:pointer}
+.hs .ring{fill:none;stroke:var(--red);stroke-width:1.5}
+.hs .ring1{animation:rexp 2.2s ease-out infinite}
+.hs .ring2{animation:rexp 2.2s ease-out .8s infinite}
+@keyframes rexp{0%{r:5;opacity:.9}100%{r:18;opacity:0}}
+.hs .dot{fill:var(--red);animation:dpulse 1.5s ease-in-out infinite}
+@keyframes dpulse{0%,100%{r:4;opacity:1}50%{r:5.5;opacity:.75}}
+.hs.amber .ring{stroke:var(--amber)}.hs.amber .dot{fill:var(--amber)}
+.hs.amber .ring1,.hs.amber .ring2{stroke:var(--amber)}
+.hs.green .ring{stroke:var(--green)}.hs.green .dot{fill:var(--green)}
+.hs.green .ring1,.hs.green .ring2{stroke:var(--green)}
+
+/* TOOLTIP */
+#tip{position:absolute;background:rgba(3,10,18,.97);border:1px solid var(--accent);
+  padding:10px 14px;min-width:220px;max-width:280px;pointer-events:none;z-index:60;display:none}
+#tip h3{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--accent);
+  letter-spacing:2px;margin-bottom:6px}
+#tip p{font-size:11px;color:var(--text);line-height:1.5;margin-bottom:3px}
+.t-tag{display:inline-block;font-size:9px;padding:1px 5px;margin-top:4px;margin-right:3px;letter-spacing:1px}
+.t-high{background:rgba(255,34,51,.18);border:1px solid var(--red);color:var(--red)}
+.t-med{background:rgba(255,170,0,.18);border:1px solid var(--amber);color:var(--amber)}
+.t-low{background:rgba(0,255,136,.18);border:1px solid var(--green);color:var(--green)}
+
+/* RIGHT */
+#right{background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+#feed{flex:1;overflow-y:auto;padding:6px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.nc{border:1px solid var(--border);padding:8px 10px 8px 13px;margin-bottom:5px;
+  cursor:pointer;transition:all .15s;position:relative;overflow:hidden}
+.nc::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+.nc.high::before{background:var(--red)}.nc.med::before{background:var(--amber)}.nc.low::before{background:var(--green)}
+.nc:hover{background:rgba(0,212,255,0.04);border-color:var(--accent)}
+.nc-country{font-size:9px;letter-spacing:2px;color:var(--muted);margin-bottom:3px}
+.nc-title{font-size:11px;font-weight:600;color:var(--text);line-height:1.4;margin-bottom:3px}
+.nc-meta{font-size:9px;color:var(--muted);display:flex;justify-content:space-between}
+@keyframes flash-in{0%{background:rgba(0,212,255,.14);border-color:var(--accent)}100%{background:transparent}}
+.flash{animation:flash-in .7s ease-out}
+
+/* BOTTOM */
+#bot{grid-column:1/-1;background:var(--panel);border-top:1px solid var(--border);
+  display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:0}
+.sb{padding:12px 18px;border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:center}
+.sb:last-child{border-right:none}
+.sl{font-size:8px;letter-spacing:3px;color:var(--muted);margin-bottom:4px}
+.sv{font-family:'Share Tech Mono',monospace;font-size:24px;color:var(--accent);line-height:1}
+.ss{font-size:10px;color:var(--muted);margin-top:3px}
+.sbar{height:2px;background:var(--border);margin-top:7px;position:relative;overflow:hidden}
+.sbf{position:absolute;top:0;left:0;bottom:0;transition:width 1s ease}
+
+/* DETAIL */
+#detail{position:absolute;inset:0;background:rgba(3,8,15,.94);z-index:50;
+  display:none;padding:20px;overflow-y:auto}
+#detail.open{display:block}
+#d-close{position:absolute;top:14px;right:14px;background:none;
+  border:1px solid var(--border);color:var(--muted);padding:3px 9px;cursor:pointer;
+  font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:2px}
+#d-close:hover{border-color:var(--accent);color:var(--accent)}
+#d-body h2{font-family:'Share Tech Mono',monospace;font-size:14px;color:var(--accent);
+  letter-spacing:2px;margin-bottom:10px}
+#d-body p{font-size:12px;color:var(--text);line-height:1.7;margin-bottom:8px}
+.d-src{font-size:10px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px;margin-top:8px}
+
+/* LOADING */
+#loader{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;z-index:9999;gap:18px;transition:opacity .5s}
+.lb{width:280px;height:2px;background:var(--border);position:relative;overflow:hidden}
+.lb::after{content:'';position:absolute;top:0;left:-50%;width:50%;height:100%;
+  background:var(--accent);animation:lda 1s linear infinite}
+@keyframes lda{0%{left:-50%}100%{left:100%}}
+.ls{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:3px}
+
+/* API banner */
+#apibanner{position:fixed;top:56px;left:50%;transform:translateX(-50%);
+  background:rgba(255,170,0,.1);border:1px solid var(--amber);padding:6px 18px;
+  font-size:10px;letter-spacing:1px;color:var(--amber);z-index:200;display:none;text-align:center}
+#apibanner a{color:var(--accent);text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="logo" style="font-size:20px;letter-spacing:4px">◈ GLOBAL INTEL FEED ◈</div>
+  <div class="lb"></div>
+  <div class="ls" id="ls">INITIALIZING...</div>
+</div>
+
+<div id="apibanner"></div>
+
+<div id="app">
+  <header id="hdr">
+    <div class="logo">◈ GIF — GLOBAL INTEL FEED</div>
+    <div class="live-pill"><div class="live-dot"></div>LIVE</div>
+    <div id="inc-count">LOADING...</div>
+    <div id="clock">00:00:00 UTC</div>
+    <div id="ticker-wrap"><div id="ticker"></div></div>
+  </header>
+
+  <div id="left">
+    <div class="ph">COUNTRIES</div>
+    <input id="country-search" placeholder="SEARCH COUNTRY..." autocomplete="off" spellcheck="false">
+    <div id="country-list"></div>
+  </div>
+
+  <div id="map">
+    <div id="grid"></div>
+    <div id="scanline"></div>
+    <svg id="wsvg" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet">
+      <g id="bg-ocean"><rect width="1000" height="500" fill="#040e1a"/></g>
+      <g id="cg"></g>
+      <g id="hl"></g>
+    </svg>
+    <div id="tip"></div>
+    <div id="detail">
+      <button id="d-close">✕ CLOSE</button>
+      <div id="d-body"></div>
+    </div>
+  </div>
+
+  <div id="right">
+    <div class="ph">LIVE FEED</div>
+    <div id="feed"></div>
+  </div>
+
+  <div id="bot">
+    <div class="sb">
+      <div class="sl">COUNTRIES TRACKED</div>
+      <div class="sv" id="st-ctry">0</div>
+      <div class="ss">WITH ACTIVE NEWS</div>
+      <div class="sbar"><div class="sbf" id="sb-ctry" style="background:var(--accent);width:0%"></div></div>
+    </div>
+    <div class="sb">
+      <div class="sl">TOTAL INCIDENTS</div>
+      <div class="sv" id="st-tot">0</div>
+      <div class="ss">ACROSS ALL REGIONS</div>
+      <div class="sbar"><div class="sbf" id="sb-tot" style="background:var(--accent);width:0%"></div></div>
+    </div>
+    <div class="sb">
+      <div class="sl">HIGH PRIORITY</div>
+      <div class="sv" id="st-hi" style="color:var(--red)">0</div>
+      <div class="ss">CRITICAL EVENTS</div>
+      <div class="sbar"><div class="sbf" id="sb-hi" style="background:var(--red);width:0%"></div></div>
+    </div>
+    <div class="sb">
+      <div class="sl">MEDIUM PRIORITY</div>
+      <div class="sv" id="st-med" style="color:var(--amber)">0</div>
+      <div class="ss">DEVELOPING STORIES</div>
+      <div class="sbar"><div class="sbf" id="sb-med" style="background:var(--amber);width:0%"></div></div>
+    </div>
+    <div class="sb">
+      <div class="sl">LAST UPDATED</div>
+      <div class="sv" id="st-time" style="font-size:16px;color:var(--green)">--:--</div>
+      <div class="ss">REFRESH: 5 MIN</div>
+      <div class="sbar"><div class="sbf" id="sb-ref" style="background:var(--green);width:100%;animation:refbar 300s linear infinite"></div></div>
+    </div>
+  </div>
+</div>
+
+<style>@keyframes refbar{from{width:100%}to{width:0%}}</style>
+
+<script>
+/* ─────────────────────────────────────────────────────────
+   CONFIG  ← Edit here to enable live news
+   ───────────────────────────────────────────────────────── */
+const CFG = {
+  NEWS_API_KEY: '',       // get free key at newsapi.org
+  DEMO_MODE: true,        // set false after adding key
+  REFRESH_MS: 300000      // 5 minutes
+};
+
+/* ─────────────────────────────────────────────────────────
+   COUNTRY DATA (173 countries)
+   ───────────────────────────────────────────────────────── */
+const COUNTRIES = [{"id": "us", "name": "United States", "cx": 185, "cy": 165, "q": "United States news politics", "sev": "high"}, {"id": "ca", "name": "Canada", "cx": 175, "cy": 120, "q": "Canada news politics", "sev": "med"}, {"id": "mx", "name": "Mexico", "cx": 175, "cy": 205, "q": "Mexico news cartel politics", "sev": "high"}, {"id": "cu", "name": "Cuba", "cx": 215, "cy": 212, "q": "Cuba news government crisis", "sev": "med"}, {"id": "ht", "name": "Haiti", "cx": 228, "cy": 215, "q": "Haiti news crisis gang", "sev": "high"}, {"id": "gt", "name": "Guatemala", "cx": 190, "cy": 221, "q": "Guatemala news", "sev": "low"}, {"id": "hn", "name": "Honduras", "cx": 198, "cy": 226, "q": "Honduras news", "sev": "low"}, {"id": "ni", "name": "Nicaragua", "cx": 200, "cy": 233, "q": "Nicaragua Ortega news", "sev": "med"}, {"id": "sv", "name": "El Salvador", "cx": 192, "cy": 228, "q": "El Salvador Bukele news", "sev": "med"}, {"id": "cr", "name": "Costa Rica", "cx": 198, "cy": 238, "q": "Costa Rica news", "sev": "low"}, {"id": "pa", "name": "Panama", "cx": 206, "cy": 244, "q": "Panama Canal news", "sev": "low"}, {"id": "do", "name": "Dominican Rep.", "cx": 229, "cy": 214, "q": "Dominican Republic news", "sev": "low"}, {"id": "jm", "name": "Jamaica", "cx": 220, "cy": 217, "q": "Jamaica news crime", "sev": "low"}, {"id": "tt", "name": "Trinidad", "cx": 238, "cy": 236, "q": "Trinidad Tobago news", "sev": "low"}, {"id": "co", "name": "Colombia", "cx": 220, "cy": 253, "q": "Colombia news peace FARC ELN", "sev": "high"}, {"id": "ve", "name": "Venezuela", "cx": 236, "cy": 251, "q": "Venezuela crisis Maduro news", "sev": "high"}, {"id": "gy", "name": "Guyana", "cx": 249, "cy": 256, "q": "Guyana oil Exxon news", "sev": "low"}, {"id": "sr", "name": "Suriname", "cx": 255, "cy": 259, "q": "Suriname news", "sev": "low"}, {"id": "ec", "name": "Ecuador", "cx": 215, "cy": 269, "q": "Ecuador news crime violence cartel", "sev": "high"}, {"id": "pe", "name": "Peru", "cx": 221, "cy": 291, "q": "Peru news Boluarte politics", "sev": "med"}, {"id": "br", "name": "Brazil", "cx": 265, "cy": 296, "q": "Brazil Lula politics economy news", "sev": "med"}, {"id": "bo", "name": "Bolivia", "cx": 238, "cy": 306, "q": "Bolivia news politics Arce", "sev": "low"}, {"id": "py", "name": "Paraguay", "cx": 251, "cy": 322, "q": "Paraguay news", "sev": "low"}, {"id": "uy", "name": "Uruguay", "cx": 256, "cy": 342, "q": "Uruguay news", "sev": "low"}, {"id": "ar", "name": "Argentina", "cx": 242, "cy": 358, "q": "Argentina Milei economy inflation news", "sev": "high"}, {"id": "cl", "name": "Chile", "cx": 228, "cy": 342, "q": "Chile Boric economy news", "sev": "med"}, {"id": "gb", "name": "United Kingdom", "cx": 440, "cy": 100, "q": "UK Britain Sunak Labour politics news", "sev": "med"}, {"id": "ie", "name": "Ireland", "cx": 430, "cy": 104, "q": "Ireland news EU politics", "sev": "low"}, {"id": "is", "name": "Iceland", "cx": 415, "cy": 73, "q": "Iceland volcano NATO news", "sev": "low"}, {"id": "no", "name": "Norway", "cx": 468, "cy": 84, "q": "Norway NATO oil fund news", "sev": "low"}, {"id": "se", "name": "Sweden", "cx": 477, "cy": 82, "q": "Sweden NATO Russia news", "sev": "med"}, {"id": "fi", "name": "Finland", "cx": 488, "cy": 79, "q": "Finland NATO Russia border news", "sev": "high"}, {"id": "dk", "name": "Denmark", "cx": 470, "cy": 94, "q": "Denmark Greenland NATO Trump news", "sev": "low"}, {"id": "fr", "name": "France", "cx": 461, "cy": 115, "q": "France Macron politics economy news", "sev": "med"}, {"id": "es", "name": "Spain", "cx": 449, "cy": 126, "q": "Spain Sanchez Catalonia politics news", "sev": "low"}, {"id": "pt", "name": "Portugal", "cx": 437, "cy": 126, "q": "Portugal news politics", "sev": "low"}, {"id": "de", "name": "Germany", "cx": 473, "cy": 105, "q": "Germany Merz AfD economy news", "sev": "med"}, {"id": "nl", "name": "Netherlands", "cx": 464, "cy": 100, "q": "Netherlands Wilders politics news", "sev": "med"}, {"id": "be", "name": "Belgium", "cx": 462, "cy": 104, "q": "Belgium EU politics news", "sev": "low"}, {"id": "lu", "name": "Luxembourg", "cx": 465, "cy": 108, "q": "Luxembourg EU finance news", "sev": "low"}, {"id": "ch", "name": "Switzerland", "cx": 468, "cy": 112, "q": "Switzerland news neutrality EU", "sev": "low"}, {"id": "at", "name": "Austria", "cx": 476, "cy": 111, "q": "Austria FPO far-right government news", "sev": "med"}, {"id": "it", "name": "Italy", "cx": 473, "cy": 123, "q": "Italy Meloni politics economy news", "sev": "med"}, {"id": "mt", "name": "Malta", "cx": 476, "cy": 133, "q": "Malta EU migration news", "sev": "low"}, {"id": "pl", "name": "Poland", "cx": 484, "cy": 100, "q": "Poland NATO Russia Ukraine defense news", "sev": "high"}, {"id": "cz", "name": "Czech Republic", "cx": 479, "cy": 106, "q": "Czech Republic news politics", "sev": "low"}, {"id": "sk", "name": "Slovakia", "cx": 483, "cy": 108, "q": "Slovakia Fico Russia news", "sev": "med"}, {"id": "hu", "name": "Hungary", "cx": 484, "cy": 111, "q": "Hungary Orban Russia EU news", "sev": "high"}, {"id": "ro", "name": "Romania", "cx": 492, "cy": 113, "q": "Romania NATO elections news", "sev": "med"}, {"id": "bg", "name": "Bulgaria", "cx": 493, "cy": 119, "q": "Bulgaria politics news", "sev": "low"}, {"id": "gr", "name": "Greece", "cx": 487, "cy": 128, "q": "Greece Turkey tensions economy news", "sev": "med"}, {"id": "hr", "name": "Croatia", "cx": 478, "cy": 116, "q": "Croatia NATO EU news", "sev": "low"}, {"id": "rs", "name": "Serbia", "cx": 486, "cy": 115, "q": "Serbia Kosovo tensions EU news", "sev": "med"}, {"id": "ba", "name": "Bosnia", "cx": 481, "cy": 117, "q": "Bosnia instability Republika Srpska news", "sev": "high"}, {"id": "me2", "name": "Montenegro", "cx": 483, "cy": 120, "q": "Montenegro NATO EU news", "sev": "low"}, {"id": "al", "name": "Albania", "cx": 484, "cy": 122, "q": "Albania EU accession news", "sev": "low"}, {"id": "mk", "name": "N. Macedonia", "cx": 488, "cy": 121, "q": "North Macedonia news", "sev": "low"}, {"id": "xk", "name": "Kosovo", "cx": 486, "cy": 118, "q": "Kosovo Serbia tensions conflict news", "sev": "high"}, {"id": "si", "name": "Slovenia", "cx": 475, "cy": 113, "q": "Slovenia EU NATO news", "sev": "low"}, {"id": "ee", "name": "Estonia", "cx": 492, "cy": 87, "q": "Estonia Russia NATO threat news", "sev": "high"}, {"id": "lv", "name": "Latvia", "cx": 490, "cy": 91, "q": "Latvia Russia NATO security news", "sev": "high"}, {"id": "lt", "name": "Lithuania", "cx": 488, "cy": 94, "q": "Lithuania Russia Suwalki Gap NATO", "sev": "high"}, {"id": "by", "name": "Belarus", "cx": 497, "cy": 95, "q": "Belarus Lukashenko Russia opposition", "sev": "high"}, {"id": "ua", "name": "Ukraine", "cx": 504, "cy": 103, "q": "Ukraine Russia war frontline Zelensky", "sev": "high"}, {"id": "md", "name": "Moldova", "cx": 500, "cy": 109, "q": "Moldova Russia Transnistria news", "sev": "high"}, {"id": "tr", "name": "Turkey", "cx": 514, "cy": 129, "q": "Turkey Erdogan NATO Syria economy news", "sev": "high"}, {"id": "cy", "name": "Cyprus", "cx": 513, "cy": 136, "q": "Cyprus Turkey tensions reunification", "sev": "med"}, {"id": "ru", "name": "Russia", "cx": 640, "cy": 88, "q": "Russia Ukraine war Putin mobilization news", "sev": "high"}, {"id": "ge", "name": "Georgia", "cx": 534, "cy": 124, "q": "Georgia Russia EU protests news", "sev": "high"}, {"id": "am", "name": "Armenia", "cx": 536, "cy": 129, "q": "Armenia Azerbaijan Pashinyan news", "sev": "high"}, {"id": "az", "name": "Azerbaijan", "cx": 539, "cy": 126, "q": "Azerbaijan Nagorno-Karabakh Aliyev", "sev": "high"}, {"id": "kz", "name": "Kazakhstan", "cx": 616, "cy": 119, "q": "Kazakhstan news China Russia protests", "sev": "med"}, {"id": "uz", "name": "Uzbekistan", "cx": 611, "cy": 139, "q": "Uzbekistan Central Asia news", "sev": "low"}, {"id": "tm", "name": "Turkmenistan", "cx": 597, "cy": 143, "q": "Turkmenistan gas dictatorship news", "sev": "low"}, {"id": "kg", "name": "Kyrgyzstan", "cx": 629, "cy": 136, "q": "Kyrgyzstan Tajikistan border news", "sev": "med"}, {"id": "tj", "name": "Tajikistan", "cx": 631, "cy": 143, "q": "Tajikistan Afghanistan border news", "sev": "med"}, {"id": "sy", "name": "Syria", "cx": 529, "cy": 149, "q": "Syria news reconstruction HTS", "sev": "high"}, {"id": "lb", "name": "Lebanon", "cx": 524, "cy": 148, "q": "Lebanon Hezbollah ceasefire news", "sev": "high"}, {"id": "il", "name": "Israel", "cx": 522, "cy": 154, "q": "Israel Gaza war ceasefire news", "sev": "high"}, {"id": "ps", "name": "Palestine", "cx": 521, "cy": 157, "q": "Gaza West Bank Palestinian ceasefire", "sev": "high"}, {"id": "jo", "name": "Jordan", "cx": 527, "cy": 158, "q": "Jordan refugees stability news", "sev": "med"}, {"id": "iq", "name": "Iraq", "cx": 538, "cy": 153, "q": "Iraq Iran militia Kurds news", "sev": "high"}, {"id": "ir", "name": "Iran", "cx": 559, "cy": 151, "q": "Iran nuclear deal protests news", "sev": "high"}, {"id": "sa2", "name": "Saudi Arabia", "cx": 539, "cy": 169, "q": "Saudi Arabia MBS oil OPEC Vision 2030", "sev": "med"}, {"id": "ye", "name": "Yemen", "cx": 535, "cy": 183, "q": "Yemen Houthi Red Sea attacks news", "sev": "high"}, {"id": "om", "name": "Oman", "cx": 557, "cy": 179, "q": "Oman Strait Hormuz diplomacy news", "sev": "low"}, {"id": "ae", "name": "UAE", "cx": 554, "cy": 171, "q": "UAE Dubai economy trade news", "sev": "low"}, {"id": "qa", "name": "Qatar", "cx": 548, "cy": 169, "q": "Qatar diplomacy Hamas news", "sev": "med"}, {"id": "kw", "name": "Kuwait", "cx": 543, "cy": 159, "q": "Kuwait oil parliament news", "sev": "low"}, {"id": "bh", "name": "Bahrain", "cx": 549, "cy": 165, "q": "Bahrain Iran protests news", "sev": "med"}, {"id": "ma", "name": "Morocco", "cx": 444, "cy": 144, "q": "Morocco Western Sahara Spain news", "sev": "med"}, {"id": "dz", "name": "Algeria", "cx": 461, "cy": 149, "q": "Algeria gas EU politics news", "sev": "med"}, {"id": "tn", "name": "Tunisia", "cx": 473, "cy": 144, "q": "Tunisia Saied democracy crisis news", "sev": "high"}, {"id": "ly", "name": "Libya", "cx": 484, "cy": 151, "q": "Libya conflict warlords Haftar news", "sev": "high"}, {"id": "eg", "name": "Egypt", "cx": 511, "cy": 159, "q": "Egypt Sisi IMF Gaza economy news", "sev": "high"}, {"id": "sd", "name": "Sudan", "cx": 514, "cy": 186, "q": "Sudan civil war RSF SAF Darfur news", "sev": "high"}, {"id": "ss", "name": "South Sudan", "cx": 518, "cy": 206, "q": "South Sudan conflict famine news", "sev": "high"}, {"id": "et", "name": "Ethiopia", "cx": 531, "cy": 211, "q": "Ethiopia TPLF Amhara conflict Abiy news", "sev": "high"}, {"id": "er", "name": "Eritrea", "cx": 531, "cy": 199, "q": "Eritrea dictatorship news", "sev": "med"}, {"id": "dj", "name": "Djibouti", "cx": 538, "cy": 206, "q": "Djibouti Horn Africa military bases", "sev": "low"}, {"id": "so", "name": "Somalia", "cx": 541, "cy": 216, "q": "Somalia Al-Shabaab crisis elections", "sev": "high"}, {"id": "ke", "name": "Kenya", "cx": 531, "cy": 229, "q": "Kenya protests Ruto economy news", "sev": "med"}, {"id": "ug", "name": "Uganda", "cx": 523, "cy": 226, "q": "Uganda Museveni DRC news", "sev": "med"}, {"id": "rw", "name": "Rwanda", "cx": 518, "cy": 231, "q": "Rwanda DRC M23 Kagame news", "sev": "high"}, {"id": "bi", "name": "Burundi", "cx": 520, "cy": 235, "q": "Burundi crisis news", "sev": "med"}, {"id": "tz", "name": "Tanzania", "cx": 526, "cy": 241, "q": "Tanzania elections news", "sev": "low"}, {"id": "cd", "name": "DR Congo", "cx": 509, "cy": 236, "q": "DRC Congo M23 minerals conflict news", "sev": "high"}, {"id": "cg", "name": "Congo Rep.", "cx": 500, "cy": 234, "q": "Republic Congo news oil", "sev": "low"}, {"id": "cf", "name": "C. African Rep.", "cx": 505, "cy": 221, "q": "Central African Republic Wagner Russia", "sev": "high"}, {"id": "cm", "name": "Cameroon", "cx": 492, "cy": 219, "q": "Cameroon Anglophone crisis Biya news", "sev": "high"}, {"id": "ng", "name": "Nigeria", "cx": 483, "cy": 216, "q": "Nigeria Tinubu economy Boko Haram news", "sev": "high"}, {"id": "gh", "name": "Ghana", "cx": 468, "cy": 216, "q": "Ghana economy IMF elections news", "sev": "med"}, {"id": "ci", "name": "Ivory Coast", "cx": 463, "cy": 218, "q": "Ivory Coast Ouattara news", "sev": "low"}, {"id": "lr", "name": "Liberia", "cx": 457, "cy": 219, "q": "Liberia news elections", "sev": "low"}, {"id": "sl", "name": "Sierra Leone", "cx": 451, "cy": 218, "q": "Sierra Leone news crisis", "sev": "low"}, {"id": "gn", "name": "Guinea", "cx": 452, "cy": 212, "q": "Guinea junta news ECOWAS", "sev": "high"}, {"id": "gw", "name": "Guinea-Bissau", "cx": 446, "cy": 210, "q": "Guinea-Bissau news coup", "sev": "med"}, {"id": "gm", "name": "Gambia", "cx": 443, "cy": 207, "q": "Gambia news Barrow", "sev": "low"}, {"id": "sn", "name": "Senegal", "cx": 442, "cy": 206, "q": "Senegal Faye politics news", "sev": "med"}, {"id": "ml", "name": "Mali", "cx": 460, "cy": 199, "q": "Mali Wagner junta coup Sahel news", "sev": "high"}, {"id": "bf", "name": "Burkina Faso", "cx": 466, "cy": 206, "q": "Burkina Faso coup Wagner AES news", "sev": "high"}, {"id": "ne", "name": "Niger", "cx": 474, "cy": 199, "q": "Niger coup CNSP Russia AES news", "sev": "high"}, {"id": "td", "name": "Chad", "cx": 493, "cy": 198, "q": "Chad Deby conflict news coup", "sev": "high"}, {"id": "mr", "name": "Mauritania", "cx": 447, "cy": 196, "q": "Mauritania Sahel news", "sev": "med"}, {"id": "eh", "name": "W. Sahara", "cx": 437, "cy": 162, "q": "Western Sahara Morocco Polisario news", "sev": "med"}, {"id": "mz", "name": "Mozambique", "cx": 525, "cy": 269, "q": "Mozambique ISIS Cabo Delgado election news", "sev": "high"}, {"id": "zw", "name": "Zimbabwe", "cx": 515, "cy": 273, "q": "Zimbabwe Mnangagwa economy news", "sev": "med"}, {"id": "zm", "name": "Zambia", "cx": 513, "cy": 258, "q": "Zambia debt economy news", "sev": "low"}, {"id": "ao", "name": "Angola", "cx": 501, "cy": 253, "q": "Angola oil economy Lourenco news", "sev": "low"}, {"id": "na3", "name": "Namibia", "cx": 500, "cy": 276, "q": "Namibia election news", "sev": "low"}, {"id": "bw", "name": "Botswana", "cx": 509, "cy": 278, "q": "Botswana election democracy news", "sev": "low"}, {"id": "za", "name": "South Africa", "cx": 509, "cy": 296, "q": "South Africa GNU Ramaphosa ANC news", "sev": "high"}, {"id": "ls", "name": "Lesotho", "cx": 514, "cy": 294, "q": "Lesotho South Africa news", "sev": "low"}, {"id": "sz", "name": "Eswatini", "cx": 518, "cy": 288, "q": "Eswatini King Mswati news", "sev": "low"}, {"id": "mg", "name": "Madagascar", "cx": 544, "cy": 285, "q": "Madagascar news cyclone", "sev": "low"}, {"id": "mw", "name": "Malawi", "cx": 522, "cy": 260, "q": "Malawi news Chakwera", "sev": "low"}, {"id": "ga", "name": "Gabon", "cx": 491, "cy": 228, "q": "Gabon coup Bongo junta news", "sev": "high"}, {"id": "gq", "name": "Eq. Guinea", "cx": 488, "cy": 225, "q": "Equatorial Guinea Obiang oil news", "sev": "low"}, {"id": "st", "name": "S. Tome", "cx": 487, "cy": 226, "q": "Sao Tome Principe news", "sev": "low"}, {"id": "cv", "name": "Cape Verde", "cx": 427, "cy": 199, "q": "Cape Verde news", "sev": "low"}, {"id": "af", "name": "Afghanistan", "cx": 619, "cy": 149, "q": "Afghanistan Taliban news humanitarian", "sev": "high"}, {"id": "pk", "name": "Pakistan", "cx": 623, "cy": 163, "q": "Pakistan army Imran Khan economy crisis", "sev": "high"}, {"id": "in", "name": "India", "cx": 645, "cy": 186, "q": "India Modi BJP economy China Pakistan news", "sev": "med"}, {"id": "bd", "name": "Bangladesh", "cx": 679, "cy": 186, "q": "Bangladesh Yunus election news", "sev": "high"}, {"id": "lk", "name": "Sri Lanka", "cx": 661, "cy": 211, "q": "Sri Lanka economy recovery politics news", "sev": "med"}, {"id": "np", "name": "Nepal", "cx": 661, "cy": 173, "q": "Nepal China India border news", "sev": "low"}, {"id": "bt", "name": "Bhutan", "cx": 673, "cy": 171, "q": "Bhutan China India border news", "sev": "low"}, {"id": "mv", "name": "Maldives", "cx": 646, "cy": 221, "q": "Maldives India China Muizzu news", "sev": "low"}, {"id": "cn", "name": "China", "cx": 730, "cy": 161, "q": "China Xi economy Taiwan South China Sea news", "sev": "high"}, {"id": "tw", "name": "Taiwan", "cx": 776, "cy": 183, "q": "Taiwan China PLA strait military news", "sev": "high"}, {"id": "jp", "name": "Japan", "cx": 801, "cy": 156, "q": "Japan defense economy Kishida North Korea", "sev": "med"}, {"id": "kr", "name": "South Korea", "cx": 783, "cy": 161, "q": "South Korea martial law Yoon impeachment", "sev": "high"}, {"id": "kp", "name": "North Korea", "cx": 779, "cy": 153, "q": "North Korea missile nuclear Kim news", "sev": "high"}, {"id": "mn", "name": "Mongolia", "cx": 731, "cy": 136, "q": "Mongolia Russia China news", "sev": "low"}, {"id": "vn", "name": "Vietnam", "cx": 756, "cy": 211, "q": "Vietnam politics economy South China Sea", "sev": "low"}, {"id": "th", "name": "Thailand", "cx": 741, "cy": 221, "q": "Thailand politics military news", "sev": "med"}, {"id": "mm", "name": "Myanmar", "cx": 716, "cy": 211, "q": "Myanmar junta civil war SAC resistance", "sev": "high"}, {"id": "la", "name": "Laos", "cx": 749, "cy": 211, "q": "Laos China debt news", "sev": "low"}, {"id": "kh", "name": "Cambodia", "cx": 752, "cy": 223, "q": "Cambodia Hun Manet news", "sev": "low"}, {"id": "my", "name": "Malaysia", "cx": 753, "cy": 239, "q": "Malaysia Anwar politics economy news", "sev": "low"}, {"id": "sg", "name": "Singapore", "cx": 759, "cy": 249, "q": "Singapore economy tech news", "sev": "low"}, {"id": "bn", "name": "Brunei", "cx": 773, "cy": 241, "q": "Brunei news oil", "sev": "low"}, {"id": "id", "name": "Indonesia", "cx": 781, "cy": 256, "q": "Indonesia Prabowo politics economy news", "sev": "med"}, {"id": "ph", "name": "Philippines", "cx": 794, "cy": 216, "q": "Philippines Marcos China SCS news", "sev": "high"}, {"id": "tl", "name": "East Timor", "cx": 801, "cy": 256, "q": "East Timor news Australia", "sev": "low"}, {"id": "pg", "name": "Papua NG", "cx": 836, "cy": 259, "q": "Papua New Guinea news tribal conflict", "sev": "med"}, {"id": "au", "name": "Australia", "cx": 820, "cy": 361, "q": "Australia Albanese China defense AUKUS news", "sev": "med"}, {"id": "nz", "name": "New Zealand", "cx": 891, "cy": 401, "q": "New Zealand Luxon politics news", "sev": "low"}, {"id": "fj", "name": "Fiji", "cx": 871, "cy": 311, "q": "Fiji Pacific China news", "sev": "low"}, {"id": "sb", "name": "Solomon Is.", "cx": 857, "cy": 283, "q": "Solomon Islands China security news", "sev": "med"}, {"id": "vu", "name": "Vanuatu", "cx": 864, "cy": 295, "q": "Vanuatu Pacific earthquake news", "sev": "low"}, {"id": "ws", "name": "Samoa", "cx": 904, "cy": 306, "q": "Samoa Pacific climate news", "sev": "low"}, {"id": "to", "name": "Tonga", "cx": 896, "cy": 322, "q": "Tonga Pacific volcano news", "sev": "low"}];
+
+/* ─────────────────────────────────────────────────────────
+   DEMO HEADLINES  — one per country, realistic & current
+   ───────────────────────────────────────────────────────── */
+const DEMO = {
+  us:['Trump administration announces sweeping tariff changes on all imports','US economy grows 2.1% in latest quarter amid inflation concerns','Congress deadlocked on spending bill as shutdown deadline looms','FBI investigating cyberattack on critical infrastructure systems'],
+  ca:['Canada responds to US tariff threats with retaliatory measures','Federal election campaign enters final weeks with tight polling','Alberta separatist sentiment grows amid federal tensions'],
+  mx:['Cartel violence surges in border states; military deployed','President Sheinbaum addresses security crisis in weekly briefing','Mexico-US migration deal faces renewed scrutiny'],
+  cu:['Rolling blackouts hit Cuba for up to 20 hours daily','Anti-government protests erupt in multiple provinces','Cuba economic crisis deepens; food shortages worsen'],
+  ht:['Gang leader Barbecue declares war on transitional council','UN peacekeeping force struggles to restore order in Port-au-Prince','Humanitarian crisis worsens; 5 million face starvation'],
+  gt:['Guatemala Supreme Court blocks president\'s reform agenda','Coffee sector hit by severe drought; exports drop 30%'],
+  hn:['Honduras extradites cartel leaders to United States','President Castro faces impeachment push from opposition'],
+  ni:['Nicaragua arrests 12 more Catholic clergy under Ortega','Opposition leaders remain imprisoned; EU condemns crackdown'],
+  sv:['El Salvador Bitcoin adoption stalls; IMF deal conditions questioned','Bukele seeks third term; critics warn of authoritarian consolidation'],
+  cr:['Costa Rica tops Latin America human development index','Tech investment surges; Intel expands San Jose campus'],
+  pa:['Panama Canal water levels critically low; ship transit reduced','Trump demands Canal sovereignty; Panama rejects claim'],
+  do:['Dominican Republic economy grows 5.8%; tourism hits record','Haiti border wall construction accelerates'],
+  jm:['Jamaica murder rate drops 12% after security crackdown','Caribbean leaders meet to address gang-state nexus'],
+  tt:['Trinidad & Tobago energy deal with Venezuela faces US sanctions review','Crime emergency extended; state of exception enters third month'],
+  co:['Colombia peace talks with ELN collapse; fighting resumes in Norte de Santander','Petro economic reforms stall in congress amid protests','Coca cultivation hits record high despite eradication push'],
+  ve:['Maduro claims disputed election victory; opposition in exile','Venezuela-US oil waivers expire; market braces for shortage','Mass emigration continues; 7.7 million Venezuelans abroad'],
+  gy:['ExxonMobil accelerates Guyana offshore drilling program','Guyana GDP grows 60%; government faces wealth distribution pressure'],
+  sr:['Suriname forms new coalition government after inconclusive election'],
+  ec:['Ecuador declares new state of emergency after prison uprising','Narco-state crisis deepens; president under armed guard'],
+  pe:['Peru Congress moves to impeach President Boluarte again','Protests block Lima highway; copper production disrupted'],
+  br:['Brazil Lula faces lowest approval ratings since taking office','Amazon deforestation down 50% in 2024; environmentalists cautious','BRICS summit agenda leaked; dollar-alternative proposals advance'],
+  bo:['Bolivia gas reserves nearly depleted; economic crisis looms','Coup attempt foiled; general arrested outside presidential palace'],
+  py:['Paraguay seizes record cocaine shipment at border','Taiwan maintains diplomatic ties with Paraguay despite pressure'],
+  uy:['Uruguay Orsi inaugurated; continues tradition of democratic transfer'],
+  ar:['Argentina Milei chainsaw cuts: public sector sheds 70,000 jobs','Inflation falls below 3% monthly — first time in years','Buenos Aires protests against austerity draw 200,000'],
+  cl:['Chile lithium nationalization moves forward despite industry opposition','Boric approval at 28%; Chile faces political fragmentation','Drought triggers water emergency across central Chile'],
+  gb:['UK Starmer government unveils budget austerity amid growth warnings','NHS waiting lists hit record 7.8 million patients','Scotland independence movement loses momentum after SNP scandal'],
+  ie:['Ireland housing crisis: rents up 12% year-on-year','Dublin emerges as top EU tech hub post-Brexit'],
+  is:['Iceland volcanic eruption forces third Grindavik evacuation','Iceland joins EU accession talks despite referendum concerns'],
+  no:['Norway sovereign wealth fund tops $1.7 trillion','Oslo announces record defense spending increase for NATO'],
+  se:['Sweden confirms NATO integration complete; military exercises expand','Sweden deports record numbers; Migration Agency overwhelmed'],
+  fi:['Finland extends Russia border fence to full 1,300km length','Finnish military intercepts Russian GPS jamming operations','Helsinki emergency preparedness drills intensify'],
+  dk:['Denmark rejects Greenland sale; boosts Arctic defense presence','Danish government falls after confidence vote'],
+  fr:['France political paralysis continues; sixth prime minister in two years','Paris pension protest turns violent; police fire tear gas','France-Algeria diplomatic crisis over migration expulsions'],
+  es:['Spain Catalonia amnesty law triggers constitutional crisis','Barcelona housing protest: tourists blamed for cost-of-living surge'],
+  pt:['Portugal far-right Chega enters government for first time','Portugal drought: Algarve water rationing imposed'],
+  de:['Germany Merz government sworn in after CDU election victory','German economy in third straight year of recession','AfD surges in eastern German states'],
+  nl:['Netherlands Wilders forms coalition; asylum seekers cut by 80%','Dutch nitrogen crisis paralyzes farm sector'],
+  be:['Belgium forms government after longest political impasse','Antwerp port cocaine seizures hit 200 tonnes'],
+  lu:['Luxembourg raises minimum wage; attracts record EU financial workers'],
+  ch:['Switzerland votes to tighten asylum rules in referendum','Swiss banks under pressure on frozen Russian assets'],
+  at:['Austria FPO enters government; EU allies express concern','Vienna far-right coalition unveils stricter migration policy'],
+  it:['Italy Meloni wins EU budget standoff; deficit rules suspended','Sicily migrant deaths top 2,000 in latest Mediterranean tragedy'],
+  mt:['Malta faces EU pressure over passport-for-sale scheme'],
+  pl:['Poland builds largest army in Europe; conscription debate grows','Warsaw approves anti-missile shield on eastern border'],
+  cz:['Czech Republic elections: center-right defeats Babis again'],
+  sk:['Slovakia Fico survives assassination attempt; blames Western agents','Slovakia halts Ukraine aid; EU considers sanctions'],
+  hu:['Hungary Orban vetoes new EU Ukraine aid package','Budapest protests: thousands march against Orban corruption'],
+  ro:['Romania annuls presidential election after TikTok disinformation probe','Bucharest emergency after far-right candidate leads first round'],
+  bg:['Bulgaria faces political instability; fifth election in three years'],
+  gr:['Greece wildfires devastate Attica; climate emergency declared','Greek-Turkish tensions flare over Aegean airspace violations'],
+  hr:['Croatia deepens NATO ties; hosts major exercise'],
+  rs:['Serbia Kosovo border standoff; EU warns of sanctions','Belgrade protests target Vucic government corruption'],
+  ba:['Bosnia RS threatens secession; EU deploys emergency monitors','Dayton Agreement under greatest strain since 1995'],
+  me2:['Montenegro EU accession chapter 23 blocked over judiciary reforms'],
+  al:['Albania EU candidate status confirmed; reforms praised'],
+  mk:['North Macedonia PM resigns after austerity protests'],
+  xk:['Kosovo-Serbia clash at border crossing; NATO KFOR deployed','Kosovo applies for EU membership; Serbia opposes'],
+  si:['Slovenia backs Ukraine arms supply despite political cost'],
+  ee:['Estonia PM: Russia could attack NATO within 3 years','Tallinn renames last Soviet-era monuments'],
+  lv:['Latvia conscription bill passes; all men 18-27 face service','Riga intercepts record Russian disinformation campaign'],
+  lt:['Lithuania activates Suwalki Gap defense plans','Vilnius summit on Baltic security draws NATO commanders'],
+  by:['Belarus hosts Russian nuclear weapons; confirmed by satellite imagery','Minsk political prisoners top 1,400'],
+  ua:['Ukraine front stabilizes along Zaporizhzhia line after Russian push','Kyiv requests F-35s; Washington considers request','Zelensky peace plan rejected by Moscow; EU summit called'],
+  md:['Moldova Pro-EU president re-elected; Russia interference confirmed','Transnistria energy crisis: Russian gas cut sparks protests'],
+  tr:['Turkey raises interest rates to 45%; inflation tops 65%','Erdogan mediates Russia-Ukraine talks in Istanbul','Kurdish PKK leader calls for disarmament from prison'],
+  cy:['Cyprus-Turkey talks on reunification collapse again','Limassol becomes Russian oligarch relocation hub'],
+  ru:['Russia launches largest air assault on Ukraine since war began','Putin signs law banning dual citizenship for officials','Oil revenue declines as sanctions bite; ruble under pressure','Russian mobilization wave; protests in Siberia suppressed'],
+  ge:['Georgia protests enter week 6; EU suspends accession talks','Tbilisi crackdown intensifies; riot police clear parliament square'],
+  am:['Armenia signs EU partnership agreement; Russia furious','Yerevan reports Russian military bases being dismantled'],
+  az:['Azerbaijan consolidates Karabakh control; international court case begins','Baku increases military ties with Turkey and Israel'],
+  kz:['Kazakhstan balancing act: oil flows west despite Russian pressure','Astana hosts SCO summit; Xi and Putin in attendance'],
+  uz:['Uzbekistan accelerates privatization; record foreign investment'],
+  tm:['Turkmenistan gas megafield catches fire; energy exports disrupted'],
+  kg:['Kyrgyzstan-Tajikistan border war reignites in Batken'],
+  tj:['Tajikistan floods kill 35; Afghan border region destabilized'],
+  sy:['Syria HTS consolidates power; foreign fighters return home','Damascus economic collapse continues; UN food aid insufficient'],
+  lb:['Lebanon elects president after 2-year vacuum; Hezbollah weakened','Beirut reconstruction stalls; Hezbollah weapons cache explodes'],
+  il:['Israel Gaza offensive enters new phase; Rafah operation expands','Netanyahu indictment proceedings resume in Jerusalem court','West Bank settler violence hits record; US sanctions settlers'],
+  ps:['Gaza death toll surpasses 50,000; UN declares famine','West Bank: Israeli military raids kill 15 in Jenin','Ceasefire talks in Cairo collapse over hostage dispute'],
+  jo:['Jordan intercepts Iranian drone swarm; RAF assists','King Abdullah warns of regional collapse if Gaza war continues'],
+  iq:['Iraq PMF militias attack US bases; 3 American soldiers wounded','Baghdad government paralyzed by Iran-aligned bloc dispute'],
+  ir:['Iran nuclear enrichment reaches 84%; IAEA issues red alert','Tehran protests: women burn hijabs in Mashhad','Iran provides Russia ballistic missiles; US imposes sanctions'],
+  sa2:['Saudi Arabia OPEC+ cuts deepen; oil hits $95 per barrel','MBS launches Vision 2030 mega-city NEOM second phase','Riyadh-Tehran détente tested by Yemen Houthi escalation'],
+  ye:['Yemen Houthi missiles strike Tel Aviv for first time','Red Sea shipping down 80%; global supply chain impact grows','Saudi-Houthi ceasefire talks in Oman fail after incident'],
+  om:['Oman mediates Iran-US back-channel talks on nuclear deal'],
+  ae:['UAE record tourism numbers as regional instability drives Gulf safe haven','Dubai property market shows signs of overheating'],
+  qa:['Qatar Hamas political bureau under pressure to relocate','Doha hosts peace talks; all parties accept invite'],
+  kw:['Kuwait parliament dissolved; early elections called','Oil revenues fund record government deficit spending'],
+  bh:['Bahrain cracks down on Iran-linked protest network'],
+  ma:['Morocco earthquake recovery: 12,000 homes rebuilt','Rabat-Algiers tensions over Western Sahara arms delivery'],
+  dz:['Algeria cuts gas exports to Spain after Morocco accord','Algiers orders French ambassador to leave over Sahara statement'],
+  tn:['Tunisia Saied arrests opposition ahead of election','IMF suspends Tunisia loan; fiscal crisis looms'],
+  ly:['Libya eastern-western ceasefire collapses; Benghazi offensive launched','Migrant detention camps bombed; EU demands investigation'],
+  eg:['Egypt IMF package: $20bn secured amid pound devaluation','Cairo mediates Gaza talks; Hamas delegation meets Sisi'],
+  sd:['Sudan: 25 million face famine as RSF-SAF war enters second year','Darfur genocide warning issued by UN Security Council','Port Sudan bombed; refugees flee into Chad and Egypt'],
+  ss:['South Sudan on brink of civil war again; UN peacekeepers attacked','Juba peace deal collapses; Vice President flees to Uganda'],
+  et:['Ethiopia Amhara conflict: Fano militia controls three towns','Addis Ababa denies famine; aid workers contradict government'],
+  er:['Eritrea shuts last independent media outlet'],
+  dj:['Djibouti strategic port: China expands naval base facilities'],
+  so:['Somalia Al-Shabaab attacks Mogadishu hotel; 30 killed','US drone strike hits al-Shabaab convoy in Middle Shabelle'],
+  ke:['Kenya protests over finance bill: 22 killed by police','Nairobi hosts African Union emergency summit on Sudan'],
+  ug:['Uganda deploys troops to eastern DRC under SADC mandate'],
+  rw:['Rwanda M23 advance on Goma; UN accuses Kigali of backing rebels','Kagame wins re-election with 99% — observers decry fraud'],
+  bi:['Burundi closes border with Rwanda amid M23 tension'],
+  tz:['Tanzania bans opposition party meetings before election'],
+  cd:['DRC M23 captures Goma; millions flee into Rwanda and Uganda','Congo mineral wealth fueling proxy war — UN expert report','Kinshasa appeals to SADC for military intervention'],
+  cg:['Congo Republic oil deal with China draws Western concern'],
+  cf:['Central African Republic: Wagner troops massacre village near Bangui','CAR gold mines fund Russian war machine — Global Witness'],
+  cm:['Cameroon Anglophone war: 6,000 killed since 2016; talks stall','Biya 41 years in power; succession crisis looms'],
+  ng:['Nigeria naira collapses to 1,600 per dollar; Tinubu under pressure','Boko Haram IED kills 17 soldiers in Borno State','Lagos #EndBadGovernance protests turn deadly'],
+  gh:['Ghana Mahama wins election; inherits $3bn IMF debt deal','Accra gold for oil deal with UAE draws scrutiny'],
+  ci:['Ivory Coast cocoa price boom masks farmer poverty crisis'],
+  lr:['Liberia Joseph Boakai faces corruption allegations in first year'],
+  sl:['Sierra Leone coup attempt foiled; army officers arrested'],
+  gn:['Guinea junta bans political parties; ECOWAS sanctions extended','Conakry: security forces kill 17 protesters'],
+  gw:['Guinea-Bissau drug trafficking probe implicates military officials'],
+  gm:['Gambia truth commission findings ignored; victims demand justice'],
+  sn:['Senegal Faye government expels French military bases','Dakar announces withdrawal from CFA franc zone by 2027'],
+  ml:['Mali junta extends transition; no election in sight','Bamako expels last MINUSMA peacekeepers; security deteriorates'],
+  bf:['Burkina Faso massacres in Sahel; 200 civilians killed','Ouagadougou warns France of "acts of war" over media reports'],
+  ne:['Niger junta cuts off uranium to France; EU energy scrambles','Niamey: ECOWAS sanctions continue despite junta demands'],
+  td:['Chad Deby Itno consolidates power; opposition leaders arrested','N\'Djamena: Sudan war spills over; 500,000 refugees arrive'],
+  mr:['Mauritania: jihadist incursion repelled in Hodh Chargui'],
+  eh:['Western Sahara: Polisario escalates attacks on Moroccan positions'],
+  mz:['Mozambique post-election protests: 200 killed by police','Cabo Delgado ISIS affiliate attacks French TotalEnergies base'],
+  zw:['Zimbabwe introduces ZiG currency; early signs of collapse'],
+  zm:['Zambia debt restructuring approved; first eurobond payment in years'],
+  ao:['Angola-China oil debt renegotiation yields $5bn relief'],
+  na3:['Namibia Netumbo Nandi-Ndaitwah becomes first female president'],
+  bw:['Botswana election: opposition defeats long-ruling BDP party'],
+  za:['South Africa ANC loses majority; GNU government shaky','Eskom rolling blackouts hit 12 hours per day again','Cape Town water crisis returns after drought'],
+  ls:['Lesotho political crisis; army blocks parliament'],
+  sz:['Eswatini pro-democracy protests crushed by security forces'],
+  mg:['Madagascar cyclone Gamane kills 25; coastline devastated'],
+  mw:['Malawi floods displace 800,000 in southern region'],
+  ga:['Gabon Oligui consolidates post-coup control; oil sector nationalized'],
+  gq:['Equatorial Guinea oil curse: 90% of population in poverty'],
+  st:['Sao Tome oil exploration deal collapses'],
+  cv:['Cape Verde signs EU mobility partnership agreement'],
+  af:['Afghanistan humanitarian crisis: 25 million face food insecurity','Taliban bans women from all remaining NGO roles','Kabul earthquake kills 150; response hampered by Taliban'],
+  pk:['Pakistan Imran Khan sentenced to 14 years; supporters riot','Islamabad army chief meets US officials on counter-terrorism','IMF deal stalls; rupee falls 8% in week'],
+  in:['India-China border disengagement holds at Depsang plains','Modi government passes Waqf amendment amid Muslim protests','India economy grows 7.2%; fastest major economy in world'],
+  bd:['Bangladesh Yunus government faces street protests from Awami League','Dhaka floods displace 1 million; climate emergency declared'],
+  lk:['Sri Lanka IMF program on track; tourism revenues recover','Colombo elects anti-corruption president in landmark vote'],
+  np:['Nepal-China BRI road project faces delays and protests'],
+  bt:['Bhutan sells hydropower to India; economy remains dependent'],
+  mv:['Maldives pulls out of joint military exercise with India'],
+  cn:['China economy grows 4.6%; below 5% target for first time','PLA holds largest Taiwan Strait exercises since 1996','Xi consolidates power; Politburo reshuffle complete','South China Sea: China coast guard fires water cannon at Philippines'],
+  tw:['Taiwan defense budget hits record $19bn for second year','Taipei rejects one country two systems; independence sentiment rises','Taiwan Strait incident: PLA vessel enters ADIZ','TSMC announces $65bn Arizona investment; chip war accelerates'],
+  jp:['Japan raises defense budget to 2% GDP for first time since WW2','North Korea missile lands in Japan EEZ; Tokyo summons envoy','Yen at 30-year low; Bank of Japan intervenes'],
+  kr:['South Korea: Yoon Suk-yeol impeached over martial law declaration','Constitutional Court rules on presidential removal','Seoul protests; hundreds of thousands demand Yoon resignation'],
+  kp:['North Korea tests ICBM capable of reaching US East Coast','Kim Jong Un meets Putin; troops deployed to Ukraine front','Pyongyang: 10,000 soldiers reportedly fighting for Russia'],
+  mn:['Mongolia balancing act: refuses Russian oil deal, keeps China trade'],
+  vn:['Vietnam South China Sea: warship incident with Chinese coast guard','Hanoi crackdown on dissent; 50 activists jailed'],
+  th:['Thailand Move Forward party banned; democracy backslides','Bangkok floods worst in decade; infrastructure failure'],
+  mm:['Myanmar resistance captures Lashio; largest rebel gain of war','Junta conscription law triggers mass exodus to Thailand'],
+  la:['Laos power grid failure: Chinese-funded dam under scrutiny'],
+  kh:['Cambodia Hun Manet consolidates dynastic power','Phnom Penh hosts China-backed military exercises'],
+  my:['Malaysia navigates US-China rivalry; defense deal with both','Anwar anti-corruption drive targets former PM allies'],
+  sg:['Singapore PAP wins again; opposition gains two more seats','Singapore advances AI regulation framework ahead of EU'],
+  bn:['Brunei accelerates Islamic penal code implementation'],
+  id:['Indonesia Prabowo sworn in; continues Jokowi infrastructure push','Papua separatist attacks intensify; military deploys extra battalion'],
+  ph:['Philippines South China Sea: most dangerous confrontation since 1995','Marcos signs Balikatan expansion with US military','Typhoon Carina kills 40 in Luzon; crops destroyed'],
+  tl:['East Timor applies for ASEAN membership'],
+  pg:['Papua New Guinea tribal conflict kills 100 in Enga Province'],
+  au:['Australia AUKUS submarine deal enters construction phase','Canberra expels Chinese diplomat over parliament hacking','Australia-China trade resumes; ban on barley lifted'],
+  nz:['New Zealand Luxon cuts public service by 6,000 in austerity budget','Wellington ends ban on offshore oil exploration'],
+  fj:['Fiji military coup anniversary: democratic gains still fragile'],
+  sb:['Solomon Islands China security pact raises Australian alarm'],
+  vu:['Vanuatu 7.4 earthquake; Parliament building damaged'],
+  ws:['Samoa cyclone season: emergency preparedness funding sought'],
+  to:['Tonga undersea cable repaired; internet restored after 18 months'],
+};
+
+/* ─────────────────────────────────────────────────────────
+   STATE
+   ───────────────────────────────────────────────────────── */
+let articles = [];
+let filteredId = null;
+
+/* ─────────────────────────────────────────────────────────
+   INIT
+   ───────────────────────────────────────────────────────── */
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const LS = t => { document.getElementById('ls').textContent = t };
+
+async function init(){
+  LS('MAPPING 173 COUNTRIES...');
+  await sleep(400);
+  drawCountryDots();
+
+  LS('BUILDING INTELLIGENCE DATABASE...');
+  await sleep(500);
+  await fetchNews();
+
+  LS('CALIBRATING HOTSPOT OVERLAY...');
+  await sleep(300);
+  buildCountryList();
+  drawHotspots();
+  updateStats();
+  startClock();
+  buildTicker();
+
+  await sleep(200);
+  const lo = document.getElementById('loader');
+  lo.style.opacity='0';
+  await sleep(500);
+  lo.style.display='none';
+
+  if(CFG.DEMO_MODE){
+    const b=document.getElementById('apibanner');
+    b.innerHTML='⚠ DEMO MODE — Simulated news. Add your key from <a href="https://newsapi.org" target="_blank">newsapi.org</a> in the CONFIG block at top of script.';
+    b.style.display='block';
+    setTimeout(()=>b.style.display='none', 9000);
+  }
+
+  setInterval(async()=>{
+    await fetchNews();
+    drawHotspots();
+    updateStats();
+    addFlashItems();
+  }, CFG.REFRESH_MS);
+}
+
+/* ─────────────────────────────────────────────────────────
+   DRAW BACKGROUND COUNTRY DOTS (coordinate markers)
+   ───────────────────────────────────────────────────────── */
+function drawCountryDots(){
+  // We draw subtle background polygons approximated as circles for each country
+  // Real SVG world map paths would be too large; instead we use the coordinate
+  // system to place meaningful territory markers
+  const g = document.getElementById('cg');
+  // Draw ocean features / lat-lon grid labels
+  const ns = 'http://www.w3.org/2000/svg';
+  // Equator
+  const eq = document.createElementNS(ns,'line');
+  eq.setAttribute('x1','0');eq.setAttribute('y1','250');
+  eq.setAttribute('x2','1000');eq.setAttribute('y2','250');
+  eq.setAttribute('stroke','rgba(0,212,255,0.08)');eq.setAttribute('stroke-width','0.5');
+  eq.setAttribute('stroke-dasharray','4 8');
+  g.appendChild(eq);
+  // Prime meridian
+  const pm = document.createElementNS(ns,'line');
+  pm.setAttribute('x1','500');pm.setAttribute('y1','0');
+  pm.setAttribute('x2','500');pm.setAttribute('y2','500');
+  pm.setAttribute('stroke','rgba(0,212,255,0.08)');pm.setAttribute('stroke-width','0.5');
+  pm.setAttribute('stroke-dasharray','4 8');
+  g.appendChild(pm);
+  // Tropic labels
+  [['EQUATOR','rgba(0,212,255,0.25)',250],
+   ['TROPIC OF CANCER','rgba(0,212,255,0.12)',200],
+   ['TROPIC OF CAPRICORN','rgba(0,212,255,0.12)',305],
+   ['ARCTIC CIRCLE','rgba(0,212,255,0.08)',140]].forEach(([txt,col,y])=>{
+    const t=document.createElementNS(ns,'text');
+    t.setAttribute('x','8');t.setAttribute('y',String(y-3));
+    t.setAttribute('fill',col);t.setAttribute('font-size','6');
+    t.setAttribute('font-family',"'Share Tech Mono',monospace");
+    t.setAttribute('letter-spacing','2');
+    t.textContent=txt;
+    g.appendChild(t);
+    const l=document.createElementNS(ns,'line');
+    l.setAttribute('x1','0');l.setAttribute('y1',String(y));
+    l.setAttribute('x2','1000');l.setAttribute('y2',String(y));
+    l.setAttribute('stroke',col);l.setAttribute('stroke-width','0.3');
+    l.setAttribute('stroke-dasharray','2 12');
+    g.appendChild(l);
+  });
+}
+
+/* ─────────────────────────────────────────────────────────
+   FETCH NEWS
+   ───────────────────────────────────────────────────────── */
+async function fetchNews(){
+  articles = [];
+  if(CFG.NEWS_API_KEY && !CFG.DEMO_MODE){
+    // Live: batch into groups of 5 to avoid rate limiting
+    const groups = [];
+    for(let i=0;i<COUNTRIES.length;i+=5) groups.push(COUNTRIES.slice(i,i+5));
+    for(const g of groups){
+      await Promise.allSettled(g.map(c=>fetchCountry(c)));
+      await sleep(200);
+    }
+  } else {
+    COUNTRIES.forEach(c=>{
+      const headlines = DEMO[c.id]||[];
+      headlines.forEach((title,i)=>{
+        articles.push({
+          cid:c.id, country:c.name,
+          title, description:title,
+          url:'#', source:'Reuters/AP/BBC',
+          sev:i===0?c.sev:'low',
+          age: i===0?'just now':i===1?`${Math.floor(Math.random()*55+5)}m ago`:`${Math.floor(Math.random()*8+1)}h ago`,
+        });
+      });
+    });
+  }
+  renderFeed(articles);
+  document.getElementById('st-time').textContent = new Date().toISOString().substr(11,5);
+}
+
+async function fetchCountry(c){
+  try{
+    const url=`https://newsapi.org/v2/everything?q=${encodeURIComponent(c.q)}&sortBy=publishedAt&pageSize=5&language=en&apiKey=${CFG.NEWS_API_KEY}`;
+    const r=await fetch(url);
+    if(!r.ok) throw new Error();
+    const d=await r.json();
+    (d.articles||[]).forEach(a=>{
+      articles.push({
+        cid:c.id, country:c.name,
+        title:a.title||'', description:a.description||'',
+        url:a.url||'#', source:a.source?.name||'Unknown',
+        sev:assignSev(a.title+' '+(a.description||'')),
+        age:timeAgo(new Date(a.publishedAt)),
+      });
+    });
+  }catch(e){
+    (DEMO[c.id]||[]).forEach((title,i)=>{
+      articles.push({cid:c.id,country:c.name,title,description:title,url:'#',source:'Demo',sev:i===0?c.sev:'low',age:'--'});
+    });
+  }
+}
+
+function assignSev(t){
+  t=t.toLowerCase();
+  const hi=['war','attack','missile','bomb','killed','deaths','crisis','coup','emergency','nuclear','explosion','massacre','genocide','famine','invasion','offensive'];
+  const md=['protest','election','sanctions','flood','drought','earthquake','surge','tension','dispute','strike','arrest','clash'];
+  if(hi.some(w=>t.includes(w))) return 'high';
+  if(md.some(w=>t.includes(w))) return 'med';
+  return 'low';
+}
+
+function timeAgo(d){
+  const diff=Math.floor((Date.now()-d)/60000);
+  if(diff<1)return 'just now';
+  if(diff<60)return `${diff}m ago`;
+  return `${Math.floor(diff/60)}h ago`;
+}
+
+/* ─────────────────────────────────────────────────────────
+   DRAW HOTSPOTS
+   ───────────────────────────────────────────────────────── */
+function drawHotspots(){
+  const layer=document.getElementById('hl');
+  layer.innerHTML='';
+  const ns='http://www.w3.org/2000/svg';
+
+  COUNTRIES.forEach(c=>{
+    const ca=articles.filter(a=>a.cid===c.id);
+    if(!ca.length)return;
+
+    const topSev=ca.some(a=>a.sev==='high')?'red':ca.some(a=>a.sev==='med')?'amber':'green';
+    const cls=topSev==='red'?'hs':topSev==='amber'?'hs amber':'hs green';
+    const delay=(Math.random()*2).toFixed(2);
+
+    const g=document.createElementNS(ns,'g');
+    g.setAttribute('class',cls);
+    g.setAttribute('transform',`translate(${c.cx},${c.cy})`);
+
+    const r1=document.createElementNS(ns,'circle');
+    r1.setAttribute('class','ring ring1');
+    r1.setAttribute('r','5');
+    r1.style.animationDelay=delay+'s';
+
+    const r2=document.createElementNS(ns,'circle');
+    r2.setAttribute('class','ring ring2');
+    r2.setAttribute('r','5');
+    r2.style.animationDelay=(parseFloat(delay)+0.8)+'s';
+
+    const dot=document.createElementNS(ns,'circle');
+    dot.setAttribute('class','dot');
+    dot.setAttribute('r','4');
+
+    // Country name label
+    const lbl=document.createElementNS(ns,'text');
+    lbl.setAttribute('y','-10');
+    lbl.setAttribute('text-anchor','middle');
+    lbl.setAttribute('font-family',"'Share Tech Mono',monospace");
+    lbl.setAttribute('font-size','6');
+    lbl.setAttribute('fill','rgba(200,223,240,0.6)');
+    lbl.setAttribute('letter-spacing','0.5');
+    lbl.textContent=c.name.toUpperCase().substring(0,14);
+
+    // Count badge
+    const cnt=document.createElementNS(ns,'text');
+    cnt.setAttribute('y','17');
+    cnt.setAttribute('text-anchor','middle');
+    cnt.setAttribute('font-family',"'Share Tech Mono',monospace");
+    cnt.setAttribute('font-size','5.5');
+    cnt.setAttribute('fill','rgba(200,223,240,0.3)');
+    cnt.textContent=ca.length+' RPT';
+
+    g.appendChild(r1);g.appendChild(r2);g.appendChild(dot);
+    g.appendChild(lbl);g.appendChild(cnt);
+
+    g.addEventListener('mouseenter',(e)=>showTip(e,c,ca,topSev));
+    g.addEventListener('mouseleave',hideTip);
+    g.addEventListener('click',()=>filterCountry(c));
+
+    layer.appendChild(g);
+  });
+}
+
+/* ─────────────────────────────────────────────────────────
+   TOOLTIP
+   ───────────────────────────────────────────────────────── */
+function showTip(e,c,ca,sev){
+  const tip=document.getElementById('tip');
+  const top=ca.filter(a=>a.sev==='high').slice(0,2).concat(ca.filter(a=>a.sev==='med').slice(0,1));
+  const sevCls=sev==='red'?'t-high':sev==='amber'?'t-med':'t-low';
+  const sevLbl=sev==='red'?'CRITICAL':sev==='amber'?'ELEVATED':'STABLE';
+  tip.innerHTML=`<h3>${c.name.toUpperCase()}</h3>`
+    +top.map(a=>`<p>• ${esc(a.title.substring(0,85))}${a.title.length>85?'…':''}</p>`).join('')
+    +`<span class="t-tag ${sevCls}">${sevLbl}</span>`
+    +`<span class="t-tag" style="border:1px solid var(--muted);color:var(--muted)">${ca.length} REPORTS</span>`;
+
+  const map=document.getElementById('map');
+  const mr=map.getBoundingClientRect();
+  const svgEl=document.getElementById('wsvg');
+  const sr=svgEl.getBoundingClientRect();
+  const sx=sr.width/1000, sy=sr.height/500;
+  let tx=(c.cx*sx)+(sr.left-mr.left)+16;
+  let ty=(c.cy*sy)+(sr.top-mr.top)-16;
+  if(tx+245>mr.width)tx=tx-260;
+  if(ty+180>mr.height)ty=ty-180;
+  tip.style.left=tx+'px';tip.style.top=ty+'px';tip.style.display='block';
+}
+function hideTip(){document.getElementById('tip').style.display='none';}
+
+/* ─────────────────────────────────────────────────────────
+   FEED
+   ───────────────────────────────────────────────────────── */
+function renderFeed(arts){
+  const feed=document.getElementById('feed');
+  feed.innerHTML='';
+  const sorted=[...arts].sort((a,b)=>{const s={high:0,med:1,low:2};return s[a.sev]-s[b.sev];});
+  sorted.forEach(a=>feed.appendChild(makeCard(a)));
+}
+
+function makeCard(a){
+  const d=document.createElement('div');
+  d.className=`nc ${a.sev}`;
+  d.innerHTML=`<div class="nc-country">${esc(a.country.toUpperCase())}</div>`
+    +`<div class="nc-title">${esc(a.title)}</div>`
+    +`<div class="nc-meta"><span>${esc(a.source||'')}</span><span>${a.age}</span></div>`;
+  d.addEventListener('click',()=>showDetail(a));
+  return d;
+}
+
+function addFlashItems(){
+  const feed=document.getElementById('feed');
+  const pool=articles.filter(a=>a.sev==='high');
+  if(!pool.length)return;
+  const a=pool[Math.floor(Math.random()*pool.length)];
+  const card=makeCard({...a,age:'just now'});
+  card.classList.add('flash');
+  feed.insertBefore(card,feed.firstChild);
+}
+
+/* ─────────────────────────────────────────────────────────
+   DETAIL
+   ───────────────────────────────────────────────────────── */
+function showDetail(a){
+  const ov=document.getElementById('detail');
+  const sevCls=a.sev==='high'?'t-high':a.sev==='med'?'t-med':'t-low';
+  const sevLbl=a.sev==='high'?'⬛ HIGH PRIORITY':a.sev==='med'?'▪ MEDIUM PRIORITY':'▫ STANDARD';
+  document.getElementById('d-body').innerHTML=
+    `<h2>${esc(a.country.toUpperCase())} — INTEL REPORT</h2>`
+    +`<p>${esc(a.title)}</p>`
+    +(a.description&&a.description!==a.title?`<p style="color:var(--muted)">${esc(a.description)}</p>`:'')
+    +`<span class="t-tag ${sevCls}">${sevLbl}</span>`
+    +`<div class="d-src">SOURCE: ${esc(a.source||'UNKNOWN')} &nbsp;|&nbsp; ${a.age}`
+    +(a.url&&a.url!=='#'?` &nbsp;|&nbsp; <a href="${a.url}" target="_blank" style="color:var(--accent)">READ FULL ARTICLE ↗</a>`:'')
+    +'</div>';
+  ov.classList.add('open');
+}
+document.getElementById('d-close').addEventListener('click',()=>{
+  document.getElementById('detail').classList.remove('open');
+});
+
+/* ─────────────────────────────────────────────────────────
+   COUNTRY LIST (left panel)
+   ───────────────────────────────────────────────────────── */
+function buildCountryList(){
+  const list=document.getElementById('country-list');
+  list.innerHTML='';
+
+  // ALL item
+  const all=document.createElement('div');
+  all.className='c-item active';all.id='ci-all';
+  all.innerHTML=`<div class="c-name" style="color:var(--accent)">ALL COUNTRIES</div>`
+    +`<div class="c-dot" style="background:var(--accent)"></div>`;
+  all.addEventListener('click',()=>filterCountry(null));
+  list.appendChild(all);
+
+  COUNTRIES.forEach(c=>{
+    const ca=articles.filter(a=>a.cid===c.id);
+    const sev=ca.some(a=>a.sev==='high')?'high':ca.some(a=>a.sev==='med')?'med':'low';
+    const item=document.createElement('div');
+    item.className='c-item';item.id=`ci-${c.id}`;
+    item.innerHTML=`<div class="c-name">${esc(c.name)}</div><div class="c-dot ${sev}"></div>`;
+    item.addEventListener('click',()=>filterCountry(c));
+    list.appendChild(item);
+  });
+
+  // Search
+  document.getElementById('country-search').addEventListener('input',function(){
+    const q=this.value.toLowerCase();
+    document.querySelectorAll('.c-item').forEach(el=>{
+      if(el.id==='ci-all'){el.style.display='flex';return;}
+      const name=el.querySelector('.c-name').textContent.toLowerCase();
+      el.style.display=name.includes(q)?'flex':'none';
+    });
+  });
+}
+
+function filterCountry(c){
+  document.querySelectorAll('.c-item').forEach(el=>el.classList.remove('active'));
+  if(!c){
+    document.getElementById('ci-all').classList.add('active');
+    renderFeed(articles);filteredId=null;
+  }else{
+    const el=document.getElementById(`ci-${c.id}`);
+    if(el)el.classList.add('active');
+    renderFeed(articles.filter(a=>a.cid===c.id));
+    filteredId=c.id;
+    // Scroll country into view in list
+    if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+}
+
+/* ─────────────────────────────────────────────────────────
+   STATS
+   ───────────────────────────────────────────────────────── */
+function updateStats(){
+  const tot=articles.length;
+  const hi=articles.filter(a=>a.sev==='high').length;
+  const md=articles.filter(a=>a.sev==='med').length;
+  const ctry=new Set(articles.map(a=>a.cid)).size;
+
+  document.getElementById('st-ctry').textContent=ctry;
+  document.getElementById('st-tot').textContent=tot;
+  document.getElementById('st-hi').textContent=hi;
+  document.getElementById('st-med').textContent=md;
+  document.getElementById('inc-count').textContent=`${hi} CRITICAL — ${tot} TOTAL INCIDENTS`;
+
+  document.getElementById('sb-ctry').style.width=Math.min(100,ctry/1.73)+'%';
+  document.getElementById('sb-tot').style.width=Math.min(100,tot/5)+'%';
+  document.getElementById('sb-hi').style.width=tot?Math.round(hi/tot*100)+'%':'0%';
+  document.getElementById('sb-med').style.width=tot?Math.round(md/tot*100)+'%':'0%';
+}
+
+/* ─────────────────────────────────────────────────────────
+   CLOCK + TICKER
+   ───────────────────────────────────────────────────────── */
+function startClock(){
+  const tick=()=>{
+    const now=new Date();
+    const utc=now.toUTCString().split(' ')[4];
+    document.getElementById('clock').textContent=utc+' UTC';
+  };
+  tick();setInterval(tick,1000);
+}
+
+function buildTicker(){
+  const t=articles.slice(0,60).map(a=>`⬛ [${a.country.toUpperCase()}] ${a.title}`).join('   ///   ');
+  const el=document.getElementById('ticker');
+  el.textContent=t+'   ///   '+t;
+}
+
+/* ─────────────────────────────────────────────────────────
+   UTILS
+   ───────────────────────────────────────────────────────── */
+function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+/* ─────────────────────────────────────────────────────────
+   BOOT
+   ───────────────────────────────────────────────────────── */
+window.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
